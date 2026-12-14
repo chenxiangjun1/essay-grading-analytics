@@ -1,0 +1,143 @@
+# 作文批改与学情分析系统的容器编排。
+#
+#   只启动中间件（本地开发用）：      docker compose up -d
+#   构建并启动全部（含三个服务）：    docker compose --profile app up -d --build
+#   停止：                            docker compose down
+#
+# 可变配置写在同目录的 .env 里（从 .env.example 复制）。
+# 中间件端口默认只绑定到 127.0.0.1，不对公网开放。
+
+name: essay-grading-analytics
+
+services:
+  # ================= 中间件 =================
+
+  mysql:
+    image: mysql:8.4
+    container_name: ega-mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请先在 deploy/.env 中设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-essay_grading}
+      MYSQL_USER: ${MYSQL_USER:-ega}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请先在 deploy/.env 中设置 MYSQL_PASSWORD}
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - ../data/volumes/mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: ega-redis
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-ega_redis}"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - ../data/volumes/redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:-ega_redis} ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Milvus 单机版，使用内嵌 etcd + 本地存储，所以只需要一个容器。
+  # 版本与 Spring AI 2.1 依赖的 Java 客户端（milvus-sdk-java 2.6.x）保持同一大版本。
+  milvus:
+    image: milvusdb/milvus:v2.6.25
+    container_name: ega-milvus
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+      DEPLOY_MODE: STANDALONE
+    volumes:
+      - ../data/volumes/milvus:/var/lib/milvus
+      - ./milvus/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
+      - ./milvus/user.yaml:/milvus/configs/user.yaml:ro
+    ports:
+      - "127.0.0.1:${MILVUS_PORT:-19530}:19530"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+
+  # ================= 应用（profile: app）=================
+  # 不带 --profile app 时不会启动，方便本地开发只用容器跑中间件。
+
+  ocr:
+    build:
+      context: ../ocr
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    image: essay-grading-analytics/ocr:local
+    container_name: ega-ocr
+    profiles: ["app"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ../server
+    image: essay-grading-analytics/server:local
+    container_name: ega-server
+    profiles: ["app"]
+    # .env 由 .env.example 复制而来；缺失时由下面 mysql/redis 的必填变量给出明确报错
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      TZ: Asia/Shanghai
+      MYSQL_HOST: mysql
+      REDIS_HOST: redis
+      MILVUS_HOST: milvus
+      OCR_BASE_URL: http://ocr:8000
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+      ocr:
+        condition: service_started
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../web
+    image: essay-grading-analytics/web:local
+    container_name: ega-web
+    profiles: ["app"]
+    ports:
+      - "${WEB_PORT:-80}:80"
+    depends_on:
+      server:
+        condition: service_started
+    restart: unless-stopped

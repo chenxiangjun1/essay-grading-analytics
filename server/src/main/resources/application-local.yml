@@ -1,0 +1,14 @@
+# 本地开发（中间件未启动）：关闭数据库、MyBatis-Plus、Flyway、Milvus 的自动配置。
+# Redis 的连接是惰性的，保留自动配置即可启动，只是健康检查先关掉。
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+      - org.springframework.ai.vectorstore.milvus.autoconfigure.MilvusVectorStoreAutoConfiguration
+
+management:
+  health:
+    redis:
+      enabled: false

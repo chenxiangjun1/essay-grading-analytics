@@ -1,0 +1,33 @@
+# ---- 操作系统 / 编辑器 ----
+.DS_Store
+.idea/
+*.iml
+*.log
+
+# ---- server：Java / Maven ----
+server/target/
+
+# ---- web：Node ----
+web/node_modules/
+web/dist/
+web/dist-ssr/
+web/.eslintcache
+web/*.tsbuildinfo
+
+# ---- ocr：Python ----
+ocr/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ---- 本地数据 ----
+# 作文图片属于学生原始资料，数据库和向量库的数据目录也只在本机使用，一律不进版本库
+data/**
+!data/essays
+!data/essays/.gitkeep
+!data/volumes
+!data/volumes/.gitkeep
+
+# ---- 本地环境变量（从 deploy/.env.example 复制而来，含密钥）----
+deploy/.env
+.env

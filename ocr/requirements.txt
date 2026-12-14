@@ -1,0 +1,8 @@
+# 运行依赖。版本与开发机上实际验证过的一致，升级前先在本地跑通 tests 和一次真实识别。
+fastapi==0.162.5
+uvicorn[standard]==0.54.0
+python-multipart==0.0.32
+
+# 文字识别：paddlepaddle 用 CPU 版即可；模型文件在第一次识别时自动下载
+paddlepaddle==3.3.1
+paddleocr==3.8.0

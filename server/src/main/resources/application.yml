@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: essay-grading-analytics-server
+
+  profiles:
+    # 不指定配置档时走 local：不依赖 MySQL / Redis / Milvus，拿到代码即可启动。
+    # 中间件起来以后用 dev：SPRING_PROFILES_ACTIVE=dev
+    default: local
+
+  # 大模型走 OpenAI 兼容接口。换厂商只改下面三个环境变量，不动代码。
+  # 默认值是智谱开放平台的地址，通义千问等兼容 OpenAI 协议的服务同样适用。
+  ai:
+    openai:
+      api-key: ${AI_API_KEY:not-configured}
+      base-url: ${AI_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
+      chat:
+        model: ${AI_MODEL:glm-5.3-flash}
+      embedding:
+        model: ${AI_EMBEDDING_MODEL:embedding-3}
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  ocr:
+    base-url: ${OCR_BASE_URL:http://localhost:8000}
+  async:
+    # 批改任务线程池，同时调用大模型的并发数主要由 max-pool-size 决定
+    grading:
+      core-pool-size: 4
+      max-pool-size: 8
+      queue-capacity: 200
+      thread-name-prefix: grading-
+      await-termination-seconds: 30

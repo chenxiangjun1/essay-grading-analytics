@@ -1,0 +1,5 @@
+-r requirements.txt
+
+pytest==9.2.0
+# Starlette 的测试客户端从 1.7 起要求用 httpx2（httpx 原作者维护的下一代版本）
+httpx2==2.14.0
